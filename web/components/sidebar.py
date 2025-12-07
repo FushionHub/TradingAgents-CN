@@ -14,6 +14,7 @@ sys.path.insert(0, str(project_root))
 
 from web.utils.persistence import load_model_selection, save_model_selection
 from web.utils.auth_manager import auth_manager
+from web.utils.translator import t, get_translator
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,10 @@ def get_version():
 
 def render_sidebar():
     """渲染侧边栏配置"""
+
+    # 初始化语言设置
+    if 'language' not in st.session_state:
+        st.session_state.language = "zh"
 
     # 添加localStorage支持的JavaScript
     st.markdown("""
@@ -193,6 +198,34 @@ def render_sidebar():
             </script>
         </div>
         """, unsafe_allow_html=True)
+
+        # 语言配置
+        st.markdown(f"### 🌐 {t('language', st.session_state.language)}")
+
+        language_options = {
+            "zh": "中文 (Chinese)",
+            "en": "English",
+            "es": "Español (Spanish)",
+            "fr": "Français (French)",
+            "de": "Deutsch (German)",
+            "ja": "日本語 (Japanese)",
+            "ko": "한국어 (Korean)",
+            "ru": "Русский (Russian)"
+        }
+
+        selected_language = st.selectbox(
+            t('interface_language', st.session_state.language),
+            options=list(language_options.keys()),
+            format_func=lambda x: language_options[x],
+            index=list(language_options.keys()).index(st.session_state.language),
+            key="interface_language_select"
+        )
+
+        if st.session_state.language != selected_language:
+            st.session_state.language = selected_language
+            st.rerun()
+
+        st.markdown("---")
 
         # 从持久化存储加载配置
         saved_config = load_model_selection()

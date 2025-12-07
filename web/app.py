@@ -30,6 +30,9 @@ except ImportError:
 # 加载环境变量
 load_dotenv(project_root / ".env", override=True)
 
+# 导入翻译工具
+from web.utils.translator import t
+
 # 导入自定义组件
 from components.sidebar import render_sidebar
 from components.header import render_header
@@ -337,6 +340,10 @@ def initialize_session_state():
         st.session_state.current_analysis_id = None
     if 'form_config' not in st.session_state:
         st.session_state.form_config = None
+
+    # Initialize language preference
+    if 'language' not in st.session_state:
+        st.session_state.language = "zh"
 
     # 尝试从最新完成的分析中恢复结果
     if not st.session_state.analysis_results:
@@ -901,20 +908,55 @@ def main():
     st.sidebar.markdown("---")
 
     # 添加功能切换标题
-    st.sidebar.markdown("**🎯 功能导航**")
+    current_lang = st.session_state.get("language", "zh")
+    st.sidebar.markdown(f"**🎯 {t('function_navigation', current_lang, '功能导航')}**")
 
-    page = st.sidebar.selectbox(
-        "切换功能模块",
-        ["📊 股票分析", "⚙️ 配置管理", "💾 缓存管理", "💰 Token统计", "📋 操作日志", "📈 分析结果", "🔧 系统状态"],
+    # Translate page names
+    pages = {
+        "stock_analysis": t("stock_analysis", current_lang, "股票分析"),
+        "config_management": t("config_management", current_lang, "配置管理"),
+        "cache_management": t("cache_management", current_lang, "缓存管理"),
+        "token_stats": t("token_stats", current_lang, "Token统计"),
+        "operation_logs": t("operation_logs", current_lang, "操作日志"),
+        "analysis_results": t("analysis_results", current_lang, "分析结果"),
+        "system_status": t("system_status", current_lang, "系统状态")
+    }
+
+    page_options = [
+        f"📊 {pages['stock_analysis']}",
+        f"⚙️ {pages['config_management']}",
+        f"💾 {pages['cache_management']}",
+        f"💰 {pages['token_stats']}",
+        f"📋 {pages['operation_logs']}",
+        f"📈 {pages['analysis_results']}",
+        f"🔧 {pages['system_status']}"
+    ]
+
+    page_selection = st.sidebar.selectbox(
+        t("switch_module", current_lang, "切换功能模块"),
+        page_options,
         label_visibility="collapsed"
     )
     
+    # Map selection back to page key
+    page_map = {
+        f"📊 {pages['stock_analysis']}": "stock_analysis",
+        f"⚙️ {pages['config_management']}": "config_management",
+        f"💾 {pages['cache_management']}": "cache_management",
+        f"💰 {pages['token_stats']}": "token_stats",
+        f"📋 {pages['operation_logs']}": "operation_logs",
+        f"📈 {pages['analysis_results']}": "analysis_results",
+        f"🔧 {pages['system_status']}": "system_status"
+    }
+
+    selected_page_key = page_map.get(page_selection, "stock_analysis")
+
     # 记录页面访问活动
     try:
         user_activity_logger.log_page_visit(
-            page_name=page,
+            page_name=selected_page_key,
             page_params={
-                "page_url": f"/app?page={page.split(' ')[1] if ' ' in page else page}",
+                "page_url": f"/app?page={selected_page_key}",
                 "page_type": "main_navigation",
                 "access_method": "sidebar_selectbox"
             }
@@ -926,7 +968,7 @@ def main():
     st.sidebar.markdown("---")
 
     # 根据选择的页面渲染不同内容
-    if page == "⚙️ 配置管理":
+    if selected_page_key == "config_management":
         # 检查配置权限
         if not require_permission("config"):
             return
@@ -937,7 +979,7 @@ def main():
             st.error(f"配置管理模块加载失败: {e}")
             st.info("请确保已安装所有依赖包")
         return
-    elif page == "💾 缓存管理":
+    elif selected_page_key == "cache_management":
         # 检查管理员权限
         if not require_permission("admin"):
             return
@@ -947,7 +989,7 @@ def main():
         except ImportError as e:
             st.error(f"缓存管理页面加载失败: {e}")
         return
-    elif page == "💰 Token统计":
+    elif selected_page_key == "token_stats":
         # 检查配置权限
         if not require_permission("config"):
             return
@@ -958,7 +1000,7 @@ def main():
             st.error(f"Token统计页面加载失败: {e}")
             st.info("请确保已安装所有依赖包")
         return
-    elif page == "📋 操作日志":
+    elif selected_page_key == "operation_logs":
         # 检查管理员权限
         if not require_permission("admin"):
             return
@@ -969,7 +1011,7 @@ def main():
             st.error(f"操作日志模块加载失败: {e}")
             st.info("请确保已安装所有依赖包")
         return
-    elif page == "📈 分析结果":
+    elif selected_page_key == "analysis_results":
         # 检查分析权限
         if not require_permission("analysis"):
             return
@@ -980,11 +1022,11 @@ def main():
             st.error(f"分析结果模块加载失败: {e}")
             st.info("请确保已安装所有依赖包")
         return
-    elif page == "🔧 系统状态":
+    elif selected_page_key == "system_status":
         # 检查管理员权限
         if not require_permission("admin"):
             return
-        st.header("🔧 系统状态")
+        st.header(f"🔧 {pages['system_status']}")
         st.info("系统状态功能开发中...")
         return
 
@@ -1047,7 +1089,7 @@ def main():
         st.session_state.show_guide_preference = default_show_guide
     
     show_guide = st.sidebar.checkbox(
-        "📖 显示使用指南", 
+        f"📖 {t('show_guide', current_lang, '显示使用指南')}",
         value=st.session_state.get('show_guide_preference', default_show_guide), 
         help="显示/隐藏右侧使用指南",
         key="guide_checkbox"
@@ -1060,7 +1102,7 @@ def main():
 
     # 添加状态清理按钮
     st.sidebar.markdown("---")
-    if st.sidebar.button("🧹 清理分析状态", help="清理僵尸分析状态，解决页面持续刷新问题"):
+    if st.sidebar.button(f"🧹 {t('clear_state', current_lang, '清理分析状态')}", help="清理僵尸分析状态，解决页面持续刷新问题"):
         # 清理session state
         st.session_state.analysis_running = False
         st.session_state.current_analysis_id = None
@@ -1095,7 +1137,7 @@ def main():
     with col1:
         # 1. 分析配置区域
 
-        st.header("⚙️ 分析配置")
+        st.header(f"⚙️ {t('analysis_config', current_lang, '分析配置')}")
 
         # 渲染分析表单
         try:
@@ -1179,19 +1221,16 @@ def main():
                     async_tracker.update_progress(message, step)
 
                 # 显示启动成功消息和加载动效
-                st.success(f"🚀 分析已启动！分析ID: {analysis_id}")
+                st.success(f"🚀 {t('analysis_started', current_lang, '分析已启动！')} ID: {analysis_id}")
 
                 # 添加加载动效
-                with st.spinner("🔄 正在初始化分析..."):
+                with st.spinner(f"🔄 {t('initializing', current_lang, '正在初始化分析...')}):"):
                     time.sleep(1.5)  # 让用户看到反馈
 
-                st.info(f"📊 正在分析: {form_data.get('market_type', '美股')} {form_data['stock_symbol']}")
-                st.info("""
-                ⏱️ 页面将在6秒后自动刷新...
+                st.info(f"📊 {t('analyzing', current_lang, '正在分析')}: {form_data.get('market_type', '美股')} {form_data['stock_symbol']}")
 
-                📋 **查看分析进度：**
-                刷新后请向下滚动到 "📊 股票分析" 部分查看实时进度
-                """)
+                info_msg = t('refresh_info', current_lang, '页面将在6秒后自动刷新... 请在下方查看进度')
+                st.info(f"⏱️ {info_msg}")
 
                 # 确保AsyncProgressTracker已经保存初始状态
                 time.sleep(0.1)  # 等待100毫秒确保数据已写入
@@ -1229,7 +1268,7 @@ def main():
                         )
 
                         # 标记分析完成并保存结果（不访问session state）
-                        async_tracker.mark_completed("✅ 分析成功完成！", results=results)
+                        async_tracker.mark_completed("✅ " + t('analysis_complete', current_lang, '分析成功完成！'), results=results)
 
                         # 自动保存分析结果到历史记录
                         try:
@@ -1295,10 +1334,10 @@ def main():
                 logger.info(f"🧵 [后台分析] 分析线程已启动: {analysis_id}")
 
                 # 分析已在后台线程中启动，显示启动信息并刷新页面
-                st.success("🚀 分析已启动！正在后台运行...")
+                st.success(f"🚀 {t('analysis_started_bg', current_lang, '分析已启动！正在后台运行...')}")
 
                 # 显示启动信息
-                st.info("⏱️ 页面将自动刷新显示分析进度...")
+                st.info(f"⏱️ {t('auto_refresh_msg', current_lang, '页面将自动刷新显示分析进度...')}")
 
                 # 等待2秒让用户看到启动信息，然后刷新页面
                 time.sleep(2)
@@ -1309,7 +1348,7 @@ def main():
         if current_analysis_id:
             st.markdown("---")
 
-            st.header("📊 股票分析")
+            st.header(f"📊 {t('stock_analysis', current_lang, '股票分析')}")
 
             # 使用线程检测来获取真实状态
             from utils.thread_tracker import check_analysis_status
@@ -1327,26 +1366,26 @@ def main():
 
             # 显示分析信息
             if is_running:
-                st.info(f"🔄 正在分析: {current_analysis_id}")
+                st.info(f"🔄 {t('analyzing', current_lang, '正在分析')}: {current_analysis_id}")
             else:
                 if actual_status == 'completed':
-                    st.success(f"✅ 分析完成: {current_analysis_id}")
+                    st.success(f"✅ {t('analysis_complete', current_lang, '分析完成')}: {current_analysis_id}")
 
                 elif actual_status == 'failed':
-                    st.error(f"❌ 分析失败: {current_analysis_id}")
+                    st.error(f"❌ {t('analysis_failed', current_lang, '分析失败')}: {current_analysis_id}")
                 else:
-                    st.warning(f"⚠️ 分析状态未知: {current_analysis_id}")
+                    st.warning(f"⚠️ {t('status_unknown', current_lang, '分析状态未知')}: {current_analysis_id}")
 
             # 显示进度（根据状态决定是否显示刷新控件）
             progress_col1, progress_col2 = st.columns([4, 1])
             with progress_col1:
-                st.markdown("### 📊 分析进度")
+                st.markdown(f"### 📊 {t('analysis_progress', current_lang, '分析进度')}")
 
             is_completed = display_unified_progress(current_analysis_id, show_refresh_controls=is_running)
 
             # 如果分析正在进行，显示提示信息（不添加额外的自动刷新）
             if is_running:
-                st.info("⏱️ 分析正在进行中，可以使用下方的自动刷新功能查看进度更新...")
+                st.info(f"⏱️ {t('analysis_in_progress_msg', current_lang, '分析正在进行中，可以使用下方的自动刷新功能查看进度更新...')}")
 
             # 如果分析刚完成，尝试恢复结果
             if is_completed and not st.session_state.get('analysis_results') and progress_data:
@@ -1391,20 +1430,20 @@ def main():
                             refresh_key = f"results_refreshed_{current_analysis_id}"
                             if not st.session_state.get(refresh_key, False):
                                 st.session_state[refresh_key] = True
-                                st.success("📊 分析结果已恢复并保存，正在刷新页面...")
+                                st.success(f"📊 {t('results_saved_refreshing', current_lang, '分析结果已恢复并保存，正在刷新页面...')}")
                                 # 使用st.rerun()代替meta refresh，保持侧边栏状态
                                 time.sleep(1)
                                 st.rerun()
                             else:
                                 # 已经刷新过，不再刷新
-                                st.success("📊 分析结果已恢复并保存！")
+                                st.success(f"📊 {t('results_saved', current_lang, '分析结果已恢复并保存！')}")
                     except Exception as e:
                         logger.warning(f"⚠️ [结果同步] 恢复失败: {e}")
 
             if is_completed and st.session_state.get('analysis_running', False):
                 # 分析刚完成，更新状态
                 st.session_state.analysis_running = False
-                st.success("🎉 分析完成！正在刷新页面显示报告...")
+                st.success(f"🎉 {t('analysis_complete_refreshing', current_lang, '分析完成！正在刷新页面显示报告...')}")
 
                 # 使用st.rerun()代替meta refresh，保持侧边栏状态
                 time.sleep(1)
@@ -1438,7 +1477,7 @@ def main():
 
         if should_show_results:
             st.markdown("---")
-            st.header("📋 分析报告")
+            st.header(f"📋 {t('analysis_report', current_lang, '分析报告')}")
             render_results(analysis_results)
             logger.info(f"✅ [布局] 分析报告已显示")
 
@@ -1449,132 +1488,157 @@ def main():
     # 只有在显示指南时才渲染右侧内容
     if show_guide and col2 is not None:
         with col2:
-            st.markdown("### ℹ️ 使用指南")
+            st.markdown(f"### ℹ️ {t('user_guide', current_lang, '使用指南')}")
         
             # 快速开始指南
-            with st.expander("🎯 快速开始", expanded=True):
-                st.markdown("""
-                ### 📋 操作步骤
+            with st.expander(f"🎯 {t('quick_start', current_lang, '快速开始')}", expanded=True):
+                if current_lang == "zh":
+                    st.markdown("""
+                    ### 📋 操作步骤
 
-                1. **输入股票代码**
-                   - A股示例: `000001` (平安银行), `600519` (贵州茅台), `000858` (五粮液)
-                   - 美股示例: `AAPL` (苹果), `TSLA` (特斯拉), `MSFT` (微软)
-                   - 港股示例: `00700` (腾讯), `09988` (阿里巴巴)
+                    1. **输入股票代码**
+                       - A股示例: `000001` (平安银行), `600519` (贵州茅台)
+                       - 美股示例: `AAPL` (苹果), `TSLA` (特斯拉)
+                       - 港股示例: `00700` (腾讯), `09988` (阿里巴巴)
 
-                   ⚠️ **重要提示**: 输入股票代码后，请按 **回车键** 确认输入！
+                       ⚠️ **重要提示**: 输入股票代码后，请按 **回车键** 确认输入！
 
-                2. **选择分析日期**
-                   - 默认为今天
-                   - 可选择历史日期进行回测分析
+                    2. **选择分析日期**
+                       - 默认为今天
+                       - 可选择历史日期进行回测分析
 
-                3. **选择分析师团队**
-                   - 至少选择一个分析师
-                   - 建议选择多个分析师获得全面分析
+                    3. **选择分析师团队**
+                       - 至少选择一个分析师
+                       - 建议选择多个分析师获得全面分析
 
-                4. **设置研究深度**
-                   - 1-2级: 快速概览
-                   - 3级: 标准分析 (推荐)
-                   - 4-5级: 深度研究
+                    4. **设置研究深度**
+                       - 1-2级: 快速概览
+                       - 3级: 标准分析 (推荐)
+                       - 4-5级: 深度研究
 
-                5. **点击开始分析**
-                   - 等待AI分析完成
-                   - 查看详细分析报告
+                    5. **点击开始分析**
+                       - 等待AI分析完成
+                       - 查看详细分析报告
+                    """)
+                else:
+                    st.markdown("""
+                    ### 📋 Steps
 
-                ### 💡 使用技巧
+                    1. **Enter Stock Code**
+                       - US: `AAPL` (Apple), `TSLA` (Tesla)
+                       - CN: `000001`, `600519`
+                       - HK: `00700.HK` (Tencent)
 
-                - **A股默认**: 系统默认分析A股，无需特殊设置
-                - **代码格式**: A股使用6位数字代码 (如 `000001`)
-                - **实时数据**: 获取最新的市场数据和新闻
-                - **多维分析**: 结合技术面、基本面、情绪面分析
-                """)
+                       ⚠️ **Note**: Press **Enter** after typing code!
+
+                    2. **Select Date**
+                       - Default is today
+                       - Can choose past dates for backtesting
+
+                    3. **Select Analysts**
+                       - Choose at least one
+                       - Multiple recommended for full analysis
+
+                    4. **Set Depth**
+                       - Level 1-2: Quick overview
+                       - Level 3: Standard (Recommended)
+                       - Level 4-5: Deep research
+
+                    5. **Start Analysis**
+                       - Wait for AI completion
+                       - View detailed report
+                    """)
 
             # 分析师说明
-            with st.expander("👥 分析师团队说明"):
-                st.markdown("""
-                ### 🎯 专业分析师团队
+            with st.expander(f"👥 {t('analyst_team_info', current_lang, '分析师团队说明')}"):
+                if current_lang == "zh":
+                    st.markdown("""
+                    ### 🎯 专业分析师团队
 
-                - **📈 市场分析师**:
-                  - 技术指标分析 (K线、均线、MACD等)
-                  - 价格趋势预测
-                  - 支撑阻力位分析
+                    - **📈 市场分析师**: 技术指标分析 (K线、均线、MACD等)
+                    - **💭 社交媒体分析师**: 投资者情绪监测
+                    - **📰 新闻分析师**: 重大新闻事件影响
+                    - **💰 基本面分析师**: 财务报表分析、估值模型计算
 
-                - **💭 社交媒体分析师**:
-                  - 投资者情绪监测
-                  - 社交媒体热度分析
-                  - 市场情绪指标
+                    💡 **建议**: 选择多个分析师可获得更全面的投资建议
+                    """)
+                else:
+                    st.markdown("""
+                    ### 🎯 Analyst Team
 
-                - **📰 新闻分析师**:
-                  - 重大新闻事件影响
-                  - 政策解读分析
-                  - 行业动态跟踪
+                    - **📈 Market Analyst**: Technical indicators (MACD, RSI, etc.)
+                    - **💭 Social Analyst**: Investor sentiment monitoring
+                    - **📰 News Analyst**: Major news events impact
+                    - **💰 Fundamental Analyst**: Financial reports, valuation
 
-                - **💰 基本面分析师**:
-                  - 财务报表分析
-                  - 估值模型计算
-                  - 行业对比分析
-                  - 盈利能力评估
-
-                💡 **建议**: 选择多个分析师可获得更全面的投资建议
-                """)
+                    💡 **Tip**: Select multiple analysts for comprehensive advice
+                    """)
 
             # 模型选择说明
-            with st.expander("🧠 AI模型说明"):
-                st.markdown("""
-                ### 🤖 智能模型选择
+            with st.expander(f"🧠 {t('ai_model_info', current_lang, 'AI模型说明')}"):
+                if current_lang == "zh":
+                    st.markdown("""
+                    ### 🤖 智能模型选择
 
-                - **qwen-turbo**:
-                  - 快速响应，适合快速查询
-                  - 成本较低，适合频繁使用
-                  - 响应时间: 2-5秒
+                    - **qwen-turbo**: 快速响应，适合快速查询
+                    - **qwen-plus**: 平衡性能，推荐日常使用 ⭐
+                    - **qwen-max**: 最强性能，适合深度分析
 
-                - **qwen-plus**:
-                  - 平衡性能，推荐日常使用 ⭐
-                  - 准确性与速度兼顾
-                  - 响应时间: 5-10秒
+                    💡 **推荐**: 日常分析使用 `qwen-plus`，重要决策使用 `qwen-max`
+                    """)
+                else:
+                    st.markdown("""
+                    ### 🤖 AI Model Selection
 
-                - **qwen-max**:
-                  - 最强性能，适合深度分析
-                  - 最高准确性和分析深度
-                  - 响应时间: 10-20秒
+                    - **qwen-turbo**: Fast response, cost-effective
+                    - **qwen-plus**: Balanced performance, recommended ⭐
+                    - **qwen-max**: Strongest performance, for deep analysis
 
-                💡 **推荐**: 日常分析使用 `qwen-plus`，重要决策使用 `qwen-max`
-                """)
+                    💡 **Rec**: Use `qwen-plus` for daily use, `qwen-max` for important decisions
+                    """)
 
             # 常见问题
-            with st.expander("❓ 常见问题"):
-                st.markdown("""
-                ### 🔍 常见问题解答
+            with st.expander(f"❓ {t('faq', current_lang, '常见问题')}"):
+                if current_lang == "zh":
+                    st.markdown("""
+                    ### 🔍 常见问题解答
 
-                **Q: 为什么输入股票代码没有反应？**
-                A: 请确保输入代码后按 **回车键** 确认，这是Streamlit的默认行为。
+                    **Q: 为什么输入股票代码没有反应？**
+                    A: 请确保输入代码后按 **回车键** 确认。
 
-                **Q: A股代码格式是什么？**
-                A: A股使用6位数字代码，如 `000001`、`600519`、`000858` 等。
+                    **Q: 分析需要多长时间？**
+                    A: 根据研究深度和模型选择，通常需要30秒到2分钟不等。
+                    """)
+                else:
+                    st.markdown("""
+                    ### 🔍 FAQ
 
-                **Q: 分析需要多长时间？**
-                A: 根据研究深度和模型选择，通常需要30秒到2分钟不等。
+                    **Q: Why no response after typing stock code?**
+                    A: Please press **Enter** key after typing.
 
-                **Q: 可以分析港股吗？**
-                A: 可以，输入5位港股代码，如 `00700`、`09988` 等。
-
-                **Q: 历史数据可以追溯多久？**
-                A: 通常可以获取近5年的历史数据进行分析。
-                """)
+                    **Q: How long does analysis take?**
+                    A: usually 30s to 2 mins depending on depth.
+                    """)
 
             # 风险提示
-            st.warning("""
-            ⚠️ **投资风险提示**
+            if current_lang == "zh":
+                st.warning("""
+                ⚠️ **投资风险提示**
 
-            - 本系统提供的分析结果仅供参考，不构成投资建议
-            - 投资有风险，入市需谨慎，请理性投资
-            - 请结合多方信息和专业建议进行投资决策
-            - 重大投资决策建议咨询专业的投资顾问
-            - AI分析存在局限性，市场变化难以完全预测
-            """)
+                - 本系统提供的分析结果仅供参考，不构成投资建议
+                - 投资有风险，入市需谨慎，请理性投资
+                """)
+            else:
+                st.warning("""
+                ⚠️ **Risk Warning**
+
+                - Analysis results are for reference only, not investment advice.
+                - Investment involves risks, please be cautious.
+                """)
         
         # 显示系统状态
         if st.session_state.last_analysis_time:
-            st.info(f"🕒 上次分析时间: {st.session_state.last_analysis_time.strftime('%Y-%m-%d %H:%M:%S')}")
+            st.info(f"🕒 {t('last_analysis_time', current_lang, '上次分析时间')}: {st.session_state.last_analysis_time.strftime('%Y-%m-%d %H:%M:%S')}")
 
 if __name__ == "__main__":
     main()

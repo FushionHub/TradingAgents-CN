@@ -15,11 +15,14 @@ from utils.report_exporter import render_export_buttons
 from tradingagents.utils.logging_manager import get_logger
 logger = get_logger('web')
 
+# 导入翻译工具
+from web.utils.translator import t, get_translator
+
 def render_results(results):
     """渲染分析结果"""
 
     if not results:
-        st.warning("暂无分析结果")
+        st.warning(t("no_results", st.session_state.get("language", "zh"), "暂无分析结果"))
         return
 
     # 添加CSS确保结果内容不被右侧遮挡
@@ -50,13 +53,15 @@ def render_results(results):
     success = results.get('success', False)
     error = results.get('error')
 
+    current_lang = st.session_state.get("language", "zh")
+
     st.markdown("---")
-    st.header(f"📊 {stock_symbol} 分析结果")
+    st.header(f"📊 {stock_symbol} " + t("analysis_results", current_lang, "分析结果"))
 
     # 如果分析失败，显示错误信息
     if not success and error:
-        st.error(f"❌ **分析失败**: {error}")
-        st.info("💡 **解决方案**: 请检查API密钥配置，确保网络连接正常，然后重新运行分析。")
+        st.error(f"❌ **{t('analysis_failed', current_lang, '分析失败')}**: {error}")
+        st.info("💡 **Solution**: Check API keys and network connection." if current_lang != "zh" else "💡 **解决方案**: 请检查API密钥配置，确保网络连接正常，然后重新运行分析。")
         return
 
     # 投资决策摘要
@@ -77,21 +82,23 @@ def render_results(results):
 def render_analysis_info(results):
     """渲染分析配置信息"""
 
-    with st.expander("📋 分析配置信息", expanded=False):
+    current_lang = st.session_state.get("language", "zh")
+
+    with st.expander(f"📋 {t('analysis_config_info', current_lang, '分析配置信息')}", expanded=False):
         col1, col2, col3 = st.columns(3)
 
         with col1:
             llm_provider = results.get('llm_provider', 'dashscope')
             provider_name = {
-                'dashscope': '阿里百炼',
+                'dashscope': '阿里百炼 (Alibaba Bailian)',
                 'google': 'Google AI',
-                'qianfan': '文心一言（千帆）'
+                'qianfan': '文心一言 (Ernie Bot)'
             }.get(llm_provider, llm_provider)
 
             st.metric(
-                label="LLM提供商",
+                label=t("llm_provider", current_lang, "LLM提供商"),
                 value=provider_name,
-                help="使用的AI模型提供商"
+                help=t("llm_provider_help", current_lang, "使用的AI模型提供商")
             )
 
         with col2:
@@ -109,9 +116,9 @@ def render_analysis_info(results):
             }.get(llm_model, llm_model)
 
             st.metric(
-                label="AI模型",
+                label=t("ai_model", current_lang, "AI模型"),
                 value=model_display,
-                help="使用的具体AI模型"
+                help=t("ai_model_help", current_lang, "使用的具体AI模型")
             )
 
         with col3:
@@ -120,15 +127,18 @@ def render_analysis_info(results):
             analysts_count = len(analysts) if analysts else 0
 
             st.metric(
-                label="分析师数量",
-                value=f"{analysts_count}个",
-                help="参与分析的AI分析师数量"
+                label=t("analysts_count", current_lang, "分析师数量"),
+                value=f"{analysts_count}",
+                help=t("analysts_count_help", current_lang, "参与分析的AI分析师数量")
             )
 
         # 显示分析师列表
         if analysts:
-            st.write("**参与的分析师:**")
-            analyst_names = {
+            st.write(f"**{t('participating_analysts', current_lang, '参与的分析师')}:**")
+
+            # Note: These names are hardcoded in Chinese in the source data keys sometimes,
+            # but we can translate the display names here.
+            analyst_names_zh = {
                 'market': '📈 市场技术分析师',
                 'fundamentals': '💰 基本面分析师',
                 'news': '📰 新闻分析师',
@@ -136,40 +146,62 @@ def render_analysis_info(results):
                 'risk': '⚠️ 风险评估师'
             }
 
+            analyst_names_en = {
+                'market': '📈 Market Analyst',
+                'fundamentals': '💰 Fundamental Analyst',
+                'news': '📰 News Analyst',
+                'social_media': '💭 Social Media Analyst',
+                'risk': '⚠️ Risk Analyst'
+            }
+
+            analyst_names = analyst_names_zh if current_lang == "zh" else analyst_names_en
+
             analyst_list = [analyst_names.get(analyst, analyst) for analyst in analysts]
             st.write(" • ".join(analyst_list))
 
 def render_decision_summary(decision, stock_symbol=None):
     """渲染投资决策摘要"""
 
-    st.subheader("🎯 投资决策摘要")
+    current_lang = st.session_state.get("language", "zh")
+
+    st.subheader(f"🎯 {t('investment_decision_summary', current_lang, '投资决策摘要')}")
 
     # 如果没有决策数据，显示占位符
     if not decision:
-        st.markdown("""
+        placeholder_title = t("waiting_for_decision", current_lang, "等待投资决策")
+        placeholder_text = t("waiting_for_decision_text", current_lang, "分析完成后，投资决策将在此处显示")
+
+        labels = [
+            t("investment_suggestion", current_lang, "投资建议"),
+            t("target_price", current_lang, "目标价位"),
+            t("risk_rating", current_lang, "风险评级"),
+            t("confidence", current_lang, "置信度")
+        ]
+
+        st.markdown(f"""
         <div style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
                     padding: 30px; border-radius: 15px; text-align: center;
                     border: 2px dashed #dee2e6; margin: 20px 0;">
-            <h4 style="color: #6c757d; margin-bottom: 15px;">📊 等待投资决策</h4>
+            <h4 style="color: #6c757d; margin-bottom: 15px;">📊 {placeholder_title}</h4>
             <p style="color: #6c757d; font-size: 16px; margin-bottom: 20px;">
-                分析完成后，投资决策将在此处显示
+                {placeholder_text}
             </p>
             <div style="display: flex; justify-content: center; gap: 15px; flex-wrap: wrap;">
                 <span style="background: white; padding: 8px 16px; border-radius: 20px;
                            color: #6c757d; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    📊 投资建议
+                    📊 {labels[0]}
                 </span>
                 <span style="background: white; padding: 8px 16px; border-radius: 20px;
                            color: #6c757d; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    💰 目标价位
+                    💰 {labels[1]}
                 </span>
                 <span style="background: white; padding: 8px 16px; border-radius: 20px;
                            color: #6c757d; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    ⚖️ 风险评级
+                    ⚖️ {labels[2]}
                 </span>
                 <span style="background: white; padding: 8px 16px; border-radius: 20px;
                            color: #6c757d; font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    🎯 置信度
+                    🎯 {labels[3]}
                 </span>
             </div>
         </div>
@@ -181,32 +213,25 @@ def render_decision_summary(decision, stock_symbol=None):
     with col1:
         action = decision.get('action', 'N/A')
 
-        # 将英文投资建议转换为中文
-        action_translation = {
-            'BUY': '买入',
-            'SELL': '卖出',
-            'HOLD': '持有',
-            '买入': '买入',
-            '卖出': '卖出',
-            '持有': '持有'
-        }
-
-        # 获取中文投资建议
-        chinese_action = action_translation.get(action.upper(), action)
-
-        action_color = {
-            'BUY': 'normal',
-            'SELL': 'inverse',
-            'HOLD': 'off',
-            '买入': 'normal',
-            '卖出': 'inverse',
-            '持有': 'off'
-        }.get(action.upper(), 'normal')
+        # Translate action if needed
+        # Assuming source is Chinese (from runner) or English
+        if current_lang != "zh":
+            # Map Chinese actions to English/Other
+            zh_to_en = {
+                '买入': 'BUY',
+                '卖出': 'SELL',
+                '持有': 'HOLD'
+            }
+            # Simple translation map for demo purposes
+            # For comprehensive translation, use translator util
+            action_display = zh_to_en.get(action, action)
+        else:
+            action_display = action
 
         st.metric(
-            label="投资建议",
-            value=chinese_action,
-            help="基于AI分析的投资建议"
+            label=t("investment_suggestion", current_lang, "投资建议"),
+            value=action_display,
+            help=t("investment_suggestion_help", current_lang, "基于AI分析的投资建议")
         )
 
     with col2:
@@ -219,10 +244,10 @@ def render_decision_summary(decision, stock_symbol=None):
             confidence_delta = None
 
         st.metric(
-            label="置信度",
+            label=t("confidence", current_lang, "置信度"),
             value=confidence_str,
             delta=confidence_delta,
-            help="AI对分析结果的置信度"
+            help=t("confidence_help", current_lang, "AI对分析结果的置信度")
         )
 
     with col3:
@@ -235,11 +260,11 @@ def render_decision_summary(decision, stock_symbol=None):
             risk_delta = None
 
         st.metric(
-            label="风险评分",
+            label=t("risk_score", current_lang, "风险评分"),
             value=risk_str,
             delta=risk_delta,
             delta_color="inverse",
-            help="投资风险评估分数"
+            help=t("risk_score_help", current_lang, "投资风险评估分数")
         )
 
     with col4:
@@ -259,26 +284,34 @@ def render_decision_summary(decision, stock_symbol=None):
         # 处理目标价格显示
         if target_price is not None and isinstance(target_price, (int, float)) and target_price > 0:
             price_display = f"{currency_symbol}{target_price:.2f}"
-            help_text = "AI预测的目标价位"
+            help_text = t("target_price_help", current_lang, "AI预测的目标价位")
         else:
-            price_display = "待分析"
-            help_text = "目标价位需要更详细的分析才能确定"
+            price_display = t("pending_analysis", current_lang, "待分析")
+            help_text = t("target_price_pending_help", current_lang, "目标价位需要更详细的分析才能确定")
 
         st.metric(
-            label="目标价位",
+            label=t("target_price", current_lang, "目标价位"),
             value=price_display,
             help=help_text
         )
     
     # 分析推理
     if 'reasoning' in decision and decision['reasoning']:
-        with st.expander("🧠 AI分析推理", expanded=True):
-            st.markdown(decision['reasoning'])
+        with st.expander(f"🧠 {t('ai_reasoning', current_lang, 'AI分析推理')}", expanded=True):
+            reasoning_text = decision['reasoning']
+            if current_lang != "zh":
+                # Translate reasoning if not Chinese
+                translator = get_translator()
+                reasoning_text = translator.translate(reasoning_text, current_lang, use_llm=True)
+            st.markdown(reasoning_text)
 
 def render_detailed_analysis(state):
     """渲染详细分析报告"""
 
-    st.subheader("📋 详细分析报告")
+    current_lang = st.session_state.get("language", "zh")
+    translator = get_translator()
+
+    st.subheader(f"📋 {t('detailed_analysis_report', current_lang, '详细分析报告')}")
 
     # 添加自定义CSS样式美化标签页
     st.markdown("""
@@ -347,7 +380,7 @@ def render_detailed_analysis(state):
     """, unsafe_allow_html=True)
 
     # 调试信息：显示实际的状态键
-    if st.checkbox("🔍 显示调试信息", key="debug_state_keys"):
+    if st.checkbox(t("debug_info", current_lang, "🔍 显示调试信息"), key="debug_state_keys"):
         st.write("**实际状态中的键：**")
         st.write(list(state.keys()))
         st.write("**各键的数据类型和内容预览：**")
@@ -361,69 +394,47 @@ def render_detailed_analysis(state):
                 st.write(f"- `{key}`: {type(value).__name__} - {str(value)[:100]}")
         st.markdown("---")
     
-    # 定义分析模块 - 包含完整的团队决策报告，与CLI端保持一致
+    # 模块标题翻译字典
+    titles_zh = {
+        'market_report': '📈 市场技术分析',
+        'fundamentals_report': '💰 基本面分析',
+        'sentiment_report': '💭 市场情绪分析',
+        'news_report': '📰 新闻事件分析',
+        'risk_assessment': '⚠️ 风险评估',
+        'investment_plan': '📋 投资建议',
+        'investment_debate_state': '🔬 研究团队决策',
+        'trader_investment_plan': '💼 交易团队计划',
+        'risk_debate_state': '⚖️ 风险管理团队',
+        'final_trade_decision': '🎯 最终交易决策'
+    }
+
+    titles_en = {
+        'market_report': '📈 Technical Analysis',
+        'fundamentals_report': '💰 Fundamental Analysis',
+        'sentiment_report': '💭 Sentiment Analysis',
+        'news_report': '📰 News Analysis',
+        'risk_assessment': '⚠️ Risk Assessment',
+        'investment_plan': '📋 Investment Plan',
+        'investment_debate_state': '🔬 Research Team Decision',
+        'trader_investment_plan': '💼 Trader Plan',
+        'risk_debate_state': '⚖️ Risk Mgmt Team',
+        'final_trade_decision': '🎯 Final Decision'
+    }
+
+    titles = titles_zh if current_lang == "zh" else titles_en
+
+    # 定义分析模块
     analysis_modules = [
-        {
-            'key': 'market_report',
-            'title': '📈 市场技术分析',
-            'icon': '📈',
-            'description': '技术指标、价格趋势、支撑阻力位分析'
-        },
-        {
-            'key': 'fundamentals_report',
-            'title': '💰 基本面分析',
-            'icon': '💰',
-            'description': '财务数据、估值水平、盈利能力分析'
-        },
-        {
-            'key': 'sentiment_report',
-            'title': '💭 市场情绪分析',
-            'icon': '💭',
-            'description': '投资者情绪、社交媒体情绪指标'
-        },
-        {
-            'key': 'news_report',
-            'title': '📰 新闻事件分析',
-            'icon': '📰',
-            'description': '相关新闻事件、市场动态影响分析'
-        },
-        {
-            'key': 'risk_assessment',
-            'title': '⚠️ 风险评估',
-            'icon': '⚠️',
-            'description': '风险因素识别、风险等级评估'
-        },
-        {
-            'key': 'investment_plan',
-            'title': '📋 投资建议',
-            'icon': '📋',
-            'description': '具体投资策略、仓位管理建议'
-        },
-        # 添加团队决策报告模块
-        {
-            'key': 'investment_debate_state',
-            'title': '🔬 研究团队决策',
-            'icon': '🔬',
-            'description': '多头/空头研究员辩论分析，研究经理综合决策'
-        },
-        {
-            'key': 'trader_investment_plan',
-            'title': '💼 交易团队计划',
-            'icon': '💼',
-            'description': '专业交易员制定的具体交易执行计划'
-        },
-        {
-            'key': 'risk_debate_state',
-            'title': '⚖️ 风险管理团队',
-            'icon': '⚖️',
-            'description': '激进/保守/中性分析师风险评估，投资组合经理最终决策'
-        },
-        {
-            'key': 'final_trade_decision',
-            'title': '🎯 最终交易决策',
-            'icon': '🎯',
-            'description': '综合所有团队分析后的最终投资决策'
-        }
+        {'key': 'market_report', 'title': titles['market_report'], 'icon': '📈', 'description': 'Technical indicators, trends, support/resistance' if current_lang != 'zh' else '技术指标、价格趋势、支撑阻力位分析'},
+        {'key': 'fundamentals_report', 'title': titles['fundamentals_report'], 'icon': '💰', 'description': 'Financials, valuation, profitability' if current_lang != 'zh' else '财务数据、估值水平、盈利能力分析'},
+        {'key': 'sentiment_report', 'title': titles['sentiment_report'], 'icon': '💭', 'description': 'Investor sentiment, social media metrics' if current_lang != 'zh' else '投资者情绪、社交媒体情绪指标'},
+        {'key': 'news_report', 'title': titles['news_report'], 'icon': '📰', 'description': 'News events, market impact' if current_lang != 'zh' else '相关新闻事件、市场动态影响分析'},
+        {'key': 'risk_assessment', 'title': titles['risk_assessment'], 'icon': '⚠️', 'description': 'Risk factors, risk rating' if current_lang != 'zh' else '风险因素识别、风险等级评估'},
+        {'key': 'investment_plan', 'title': titles['investment_plan'], 'icon': '📋', 'description': 'Investment strategy, position management' if current_lang != 'zh' else '具体投资策略、仓位管理建议'},
+        {'key': 'investment_debate_state', 'title': titles['investment_debate_state'], 'icon': '🔬', 'description': 'Bull/Bear debate, Manager decision' if current_lang != 'zh' else '多头/空头研究员辩论分析，研究经理综合决策'},
+        {'key': 'trader_investment_plan', 'title': titles['trader_investment_plan'], 'icon': '💼', 'description': 'Execution plan by Trader' if current_lang != 'zh' else '专业交易员制定的具体交易执行计划'},
+        {'key': 'risk_debate_state', 'title': titles['risk_debate_state'], 'icon': '⚖️', 'description': 'Risk analysts assessment' if current_lang != 'zh' else '激进/保守/中性分析师风险评估，投资组合经理最终决策'},
+        {'key': 'final_trade_decision', 'title': titles['final_trade_decision'], 'icon': '🎯', 'description': 'Comprehensive final decision' if current_lang != 'zh' else '综合所有团队分析后的最终投资决策'}
     ]
     
     # 过滤出有数据的模块
@@ -445,7 +456,7 @@ def render_detailed_analysis(state):
         render_analysis_placeholder()
         return
 
-    # 只为有数据的模块创建标签页 - 移除重复图标
+    # 只为有数据的模块创建标签页
     tabs = st.tabs([module['title'] for module in available_modules])
 
     for i, (tab, module) in enumerate(zip(tabs, available_modules)):
@@ -457,98 +468,143 @@ def render_detailed_analysis(state):
 
             # 格式化显示内容
             content = state[module['key']]
+
+            # 翻译内容（如果需要）
+            def translate_if_needed(text):
+                if not isinstance(text, str):
+                    return text
+                if current_lang == "zh":
+                    return text
+                # Use Gemini/Cloud API for report translation
+                # Add a spinner because this might take time
+                with st.spinner(f"Translating {module['title']}..."):
+                    return translator.translate(text, current_lang, use_llm=True)
+
             if isinstance(content, str):
-                st.markdown(content)
+                st.markdown(translate_if_needed(content))
             elif isinstance(content, dict):
                 # 特殊处理团队决策报告的字典结构
                 if module['key'] == 'investment_debate_state':
-                    render_investment_debate_content(content)
+                    render_investment_debate_content(content, current_lang, translator)
                 elif module['key'] == 'risk_debate_state':
-                    render_risk_debate_content(content)
+                    render_risk_debate_content(content, current_lang, translator)
                 else:
                     # 普通字典格式化显示
                     for key, value in content.items():
                         st.subheader(key.replace('_', ' ').title())
-                        st.write(value)
+                        st.write(translate_if_needed(str(value)))
             else:
                 st.write(content)
 
-def render_investment_debate_content(content):
+def render_investment_debate_content(content, lang="zh", translator=None):
     """渲染研究团队决策内容"""
+
+    def tr(text):
+        if lang == "zh": return text
+        return translator.translate(text, lang, use_llm=True) if translator else text
+
+    titles = {
+        'bull': "📈 多头研究员分析" if lang == "zh" else "📈 Bull Researcher Analysis",
+        'bear': "📉 空头研究员分析" if lang == "zh" else "📉 Bear Researcher Analysis",
+        'judge': "🎯 研究经理综合决策" if lang == "zh" else "🎯 Research Manager Decision"
+    }
+
     if content.get('bull_history'):
-        st.subheader("📈 多头研究员分析")
-        st.markdown(content['bull_history'])
+        st.subheader(titles['bull'])
+        st.markdown(tr(content['bull_history']))
         st.markdown("---")
 
     if content.get('bear_history'):
-        st.subheader("📉 空头研究员分析")
-        st.markdown(content['bear_history'])
+        st.subheader(titles['bear'])
+        st.markdown(tr(content['bear_history']))
         st.markdown("---")
 
     if content.get('judge_decision'):
-        st.subheader("🎯 研究经理综合决策")
-        st.markdown(content['judge_decision'])
+        st.subheader(titles['judge'])
+        st.markdown(tr(content['judge_decision']))
 
-def render_risk_debate_content(content):
+def render_risk_debate_content(content, lang="zh", translator=None):
     """渲染风险管理团队决策内容"""
+
+    def tr(text):
+        if lang == "zh": return text
+        return translator.translate(text, lang, use_llm=True) if translator else text
+
+    titles = {
+        'risky': "🚀 激进分析师评估" if lang == "zh" else "🚀 Aggressive Analyst Assessment",
+        'safe': "🛡️ 保守分析师评估" if lang == "zh" else "🛡️ Conservative Analyst Assessment",
+        'neutral': "⚖️ 中性分析师评估" if lang == "zh" else "⚖️ Neutral Analyst Assessment",
+        'judge': "🎯 投资组合经理最终决策" if lang == "zh" else "🎯 Portfolio Manager Final Decision"
+    }
+
     if content.get('risky_history'):
-        st.subheader("🚀 激进分析师评估")
-        st.markdown(content['risky_history'])
+        st.subheader(titles['risky'])
+        st.markdown(tr(content['risky_history']))
         st.markdown("---")
 
     if content.get('safe_history'):
-        st.subheader("🛡️ 保守分析师评估")
-        st.markdown(content['safe_history'])
+        st.subheader(titles['safe'])
+        st.markdown(tr(content['safe_history']))
         st.markdown("---")
 
     if content.get('neutral_history'):
-        st.subheader("⚖️ 中性分析师评估")
-        st.markdown(content['neutral_history'])
+        st.subheader(titles['neutral'])
+        st.markdown(tr(content['neutral_history']))
         st.markdown("---")
 
     if content.get('judge_decision'):
-        st.subheader("🎯 投资组合经理最终决策")
-        st.markdown(content['judge_decision'])
+        st.subheader(titles['judge'])
+        st.markdown(tr(content['judge_decision']))
 
 def render_analysis_placeholder():
     """渲染分析占位符"""
 
-    st.markdown("""
+    current_lang = st.session_state.get("language", "zh")
+
+    title = t("waiting_for_data", current_lang, "等待分析数据")
+    desc = t("waiting_for_data_desc", current_lang, "请先配置API密钥并运行股票分析，分析完成后详细报告将在此处显示")
+
+    labels = {
+        'tech': t("tech_analysis", current_lang, "技术分析"),
+        'fund': t("fund_analysis", current_lang, "基本面分析"),
+        'news': t("news_analysis", current_lang, "新闻分析"),
+        'risk': t("risk_analysis", current_lang, "风险评估")
+    }
+
+    tip = t("analysis_tip", current_lang, "配置API密钥后，系统将生成包含多个智能体团队分析的详细投资报告")
+
+    st.markdown(f"""
     <div style="text-align: center; padding: 40px; background-color: #f8f9fa; border-radius: 10px; border: 2px dashed #dee2e6;">
-        <h3 style="color: #6c757d; margin-bottom: 20px;">📊 等待分析数据</h3>
+        <h3 style="color: #6c757d; margin-bottom: 20px;">📊 {title}</h3>
         <p style="color: #6c757d; font-size: 16px; margin-bottom: 30px;">
-            请先配置API密钥并运行股票分析，分析完成后详细报告将在此处显示
+            {desc}
         </p>
 
         <div style="display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin-bottom: 30px;">
             <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); min-width: 150px;">
                 <div style="font-size: 24px; margin-bottom: 8px;">📈</div>
-                <div style="font-weight: bold; color: #495057;">技术分析</div>
-                <div style="font-size: 12px; color: #6c757d;">价格趋势、支撑阻力</div>
+                <div style="font-weight: bold; color: #495057;">{labels['tech']}</div>
             </div>
 
             <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); min-width: 150px;">
                 <div style="font-size: 24px; margin-bottom: 8px;">💰</div>
-                <div style="font-weight: bold; color: #495057;">基本面分析</div>
-                <div style="font-size: 12px; color: #6c757d;">财务数据、估值分析</div>
+                <div style="font-weight: bold; color: #495057;">{labels['fund']}</div>
             </div>
 
             <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); min-width: 150px;">
                 <div style="font-size: 24px; margin-bottom: 8px;">📰</div>
-                <div style="font-weight: bold; color: #495057;">新闻分析</div>
-                <div style="font-size: 12px; color: #6c757d;">市场情绪、事件影响</div>
+                <div style="font-weight: bold; color: #495057;">{labels['news']}</div>
             </div>
 
             <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); min-width: 150px;">
                 <div style="font-size: 24px; margin-bottom: 8px;">⚖️</div>
-                <div style="font-weight: bold; color: #495057;">风险评估</div>
-                <div style="font-size: 12px; color: #6c757d;">风险控制、投资建议</div>
+                <div style="font-weight: bold; color: #495057;">{labels['risk']}</div>
             </div>
         </div>
 
         <div style="background: #e3f2fd; padding: 15px; border-radius: 8px; margin-top: 20px;">
             <p style="color: #1976d2; margin: 0; font-size: 14px;">
-                💡 <strong>提示</strong>: 配置API密钥后，系统将生成包含多个智能体团队分析的详细投资报告
+                💡 <strong>Tip</strong>: {tip}
             </p>
         </div>
     </div>
@@ -557,21 +613,33 @@ def render_analysis_placeholder():
 def render_risk_warning():
     """渲染风险提示"""
 
-    st.markdown("---")
-    st.subheader("⚠️ 重要风险提示")
+    current_lang = st.session_state.get("language", "zh")
 
-    # 移除演示数据相关的提示，因为我们不再显示演示数据
-    st.error("""
-    **投资风险提示**:
-    - **仅供参考**: 本分析结果仅供参考，不构成投资建议
-    - **投资风险**: 股票投资有风险，可能导致本金损失
-    - **理性决策**: 请结合多方信息进行理性投资决策
-    - **专业咨询**: 重大投资决策建议咨询专业财务顾问
-    - **自担风险**: 投资决策及其后果由投资者自行承担
-    """)
+    st.markdown("---")
+    st.subheader(f"⚠️ {t('important_risk_warning', current_lang, '重要风险提示')}")
+
+    if current_lang == "zh":
+        st.error("""
+        **投资风险提示**:
+        - **仅供参考**: 本分析结果仅供参考，不构成投资建议
+        - **投资风险**: 股票投资有风险，可能导致本金损失
+        - **理性决策**: 请结合多方信息进行理性投资决策
+        - **专业咨询**: 重大投资决策建议咨询专业财务顾问
+        - **自担风险**: 投资决策及其后果由投资者自行承担
+        """)
+    else:
+        st.error("""
+        **Investment Risk Warning**:
+        - **For Reference Only**: This analysis is for reference only and does not constitute investment advice.
+        - **Investment Risk**: Stock investment carries risks, including potential loss of principal.
+        - **Rational Decision**: Please combine multiple sources of information for rational investment decisions.
+        - **Professional Consultation**: For major investment decisions, please consult a professional financial advisor.
+        - **Self-responsibility**: Investment decisions and their consequences are borne by the investor.
+        """)
 
     # 添加时间戳
-    st.caption(f"分析生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    time_label = t("generated_time", current_lang, "分析生成时间")
+    st.caption(f"{time_label}: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
 def create_price_chart(price_data):
     """创建价格走势图"""
